@@ -25,6 +25,7 @@ Built with [Bun](https://bun.sh) + TypeScript.
 - **Bun CLI** — Bun + TypeScript command-line tools (`--stack bun-cli`)
 - **.NET** — C# / .NET — dotnet test, CSharpier, Roslynator, analyzers (`--stack dotnet`)
 - **Laravel** — PHP / Laravel — Pest, Pint, Boost (`--stack laravel`)
+- **React** — React + TypeScript — Vitest, Testing Library (`--stack react`)
 <!-- stacks:end -->
 
 More stacks (e.g. Node/generic, Python) are on the [roadmap](ROADMAP.md).
@@ -38,6 +39,13 @@ More stacks (e.g. Node/generic, Python) are on the [roadmap](ROADMAP.md).
   `.claude/skills` + slash commands). Other Claude-only pieces (the `CLAUDE.md` adapter,
   permissions, commit-message generation) remain Claude-specific; broader per-agent adapters are
   on the roadmap.
+- **Test-driven development, built in** — a red → green → refactor loop shipped as skills every
+  agent can read: `test-driven-development` (new behavior — one ~2–6 test slice per cycle, gates
+  that demand real command output), `tdd-feedback` (routes review comments and bug reports into the
+  right phase — a failing reproducer before any bug fix), and `codifying-existing-behavior` (pins
+  current behavior before you change it). Claude Code additionally gets three isolated subagents,
+  one per phase, so a test can't be retrofitted to the code that was already written. See
+  [Test-driven development](#test-driven-development).
 - **One-command project setup** — run `/agent-equip` in your agent and it onboards the repo (writes
   a project-context doc into `AGENTS.md`: structure, key features, and the conventions that
   *differ* from your stack's norms) and tailors the pre-commit + Conductor files to the project.
@@ -138,7 +146,8 @@ Into the **target project**:
 - `AGENTS.md` — shared, cross-agent instructions assembled from the stack's rules (a managed
   `agent-equip` block; your own content is preserved).
 - `CLAUDE.md` — a thin adapter that imports `AGENTS.md` for Claude Code.
-- `.claude/` — Claude Code adapter: settings and slash commands (always shipped), plus native
+- `.claude/` — Claude Code adapter: settings, slash commands, the TDD phase subagents
+  (`agents/tdd-*.md`) and the feedback-router hook (`hooks/`) — all always shipped — plus native
   copies of the on-demand skills (only when Claude is a selected agent).
 - `.agent-equip/skills/` — agent-agnostic skill bodies, referenced by the `AGENTS.md` **Skills
   index** so any agent (e.g. Codex) can load them on demand.
@@ -148,7 +157,14 @@ Into the **target project**:
   root to avoid clutter).
 - `.agent-equip/` prompts (`setup.md`, `onboard.md`) and matching `/agent-equip` + `/onboard` commands,
   plus the `tune-precommit` / `tune-conductor` skills — the guided setup (see "Finish setup" below).
+- The TDD skills (`test-driven-development`, `tdd-feedback`, `codifying-existing-behavior`) and
+  your stack's testing conventions (`laravel-testing`, `react-testing`) — see
+  [Test-driven development](#test-driven-development).
 - `CLAUDE.local.md.example` — copy to `CLAUDE.local.md` for personal, gitignored overrides.
+- **Laravel only:** `tests/Unit/TestCommentStandardTest.php`, a guard that enforces the strict
+  Arrange–Act–Assert comment standard. This is the one file seeded into your *application* test
+  suite — read the caveat in [Test-driven development](#test-driven-development) before your next
+  test run.
 
 Into your **home directory** (once, machine-level):
 
@@ -161,9 +177,9 @@ agent-equip ships a **library it keeps current** and a **scaffold it hands over*
 
 | File | Owner | On re-run |
 | --- | --- | --- |
-| `AGENTS.md` rules block, `CLAUDE.md`, skills, `/commands`, `.agent-equip/*.md` prompts | product | refreshed while pristine; **your edit forks it** and updates stop |
+| `AGENTS.md` rules block, `CLAUDE.md`, skills, `/commands`, `.claude/agents`, `.claude/hooks`, `.agent-equip/*.md` prompts | product | refreshed while pristine; **your edit forks it** and updates stop |
 | `.agent-equip/precommit`, `.conductor/*` | team | seeded as smart defaults, then yours the moment you edit them |
-| `.claude/settings.json` (permissions + tool picks) | mixed | deep-merged every run; your values always win |
+| `.claude/settings.json` (permissions, hooks, tool picks) | mixed | deep-merged every run; your values always win |
 | `.gitignore` | shared | managed `agent-equip` block only; the rest is yours |
 
 **The contract:** a file you haven't touched stays current on re-run; a file you've edited is
@@ -190,6 +206,58 @@ Once installed, `commit` (from any repo):
    your-own / abort if generation fails — and prefixes a branch ticket id (e.g. `ABC-123`) when
    present.
 
+### Test-driven development
+
+agent-equip seeds a full TDD workflow, not just an instruction to "write tests". The loop is
+**red → green → refactor**, run one **behavior slice** at a time — a cohesive set of ~2–6 tests
+covering one feature surface, not a single assertion and not the whole feature. Every test is
+Arrange–Act–Assert with exactly one Act, asserting what a caller observes through a public
+interface so it survives refactoring. The gates are the point: you don't advance a phase until its
+exit condition is shown as **real command output**, never a claim.
+
+Three skills cover the lifecycle, and because their bodies live in `.agent-equip/skills/` and are
+listed in the `AGENTS.md` skills index, any agent that reads `AGENTS.md` (Codex included) can load
+them on demand:
+
+| Skill | Fires on |
+| --- | --- |
+| `test-driven-development` | new behavior — a new function, endpoint, component, command |
+| `tdd-feedback` | feedback on shipped work; classifies each item BUG / SLICE / REFACTOR-HAT / DIRECT, so a bug gets a failing reproducer before any fix |
+| `codifying-existing-behavior` | changing existing behavior — pins what it does today first |
+
+Your stack also gets its testing conventions as a skill, so tests match the project instead of a
+generic template: **`laravel-testing`** (Pest, factories, `RefreshDatabase`, Inertia prop
+assertions, byte-exact external-HTTP fixtures) and **`react-testing`** (Vitest + Testing Library,
+query by role, `userEvent`).
+
+**Claude Code additionally gets phase isolation.** Honest TDD is hard in one context window — the
+analysis that wrote the test bleeds into the implementation. So each phase runs in its own
+subagent, seeded only with what it needs and returning the real run output:
+`.claude/agents/tdd-test-writer.md` (🔴), `tdd-implementer.md` (🟢), `tdd-refactorer.md` (🔵). Other
+harnesses fall back to holding the same discipline in a single context — test to red before any
+production code. The subagents read your stack testing skill for the project's real commands.
+
+A **feedback-router hook** (`.claude/hooks/feedback-router-reminder.sh`, registered as
+`UserPromptSubmit` in `.claude/settings.json`) nudges the agent to route feedback through
+`tdd-feedback` instead of jumping straight to editing. It is reminder-only: it never blocks, always
+exits 0, and prints nothing unless a prompt looks like feedback.
+
+Two things worth knowing before you run it:
+
+- **The hook is deliberately broad.** Its matcher is `""`, so the script runs on *every* prompt
+  (it needs `jq` — without it the hook silently no-ops). The match regex includes bare
+  `\bchange\b`, `\brename\b`, `\bremove\b` and `\bbug\b`, so an unrelated "change the port in the
+  config" will trip it and inject a note telling the agent to consult `tdd-feedback` first. To turn
+  it off, set `"hooks": { "UserPromptSubmit": [] }` in `.claude/settings.json` — don't just delete
+  the key. The deep-merge re-adds keys your file is missing on the next run, but it never overwrites
+  an array you've already set.
+- **The Laravel guard test runs against your suite.** `--stack laravel` seeds
+  `tests/Unit/TestCommentStandardTest.php` — the only file agent-equip writes into application code
+  rather than an agent-config directory. It scans `tests/**/*.php` and
+  `resources/js/**/*.test.ts(x)` and fails on any AAA label that breaks the strict form, so on a
+  mature repo that never used the standard your suite can go red on the first run after install.
+  Conform the labels or delete the file.
+
 ### Curated packages
 
 After seeding files, `agent-equip` checks the target for stack-relevant packages it doesn't yet
@@ -204,7 +272,8 @@ hooks (declared in `templates/<stack>/agent-tools.json`) — applying the ones y
 under `--yes` or when the output isn't a terminal it only reports what's available. Skip it with
 `--no-agent-tools`.
 
-The committed `.claude/settings.json` also ships a **permissions** baseline — read-only commands
+The committed `.claude/settings.json` also registers the feedback-router `UserPromptSubmit` hook
+(see [Test-driven development](#test-driven-development)) and ships a **permissions** baseline — read-only commands
 auto-allowed; destructive ones (`rm -rf`, `git reset`/`stash`, force-push, branch deletion,
 `sudo`) denied; `git commit`/`push` always prompt. Loosen or tighten it per-developer in
 `.claude/settings.local.json`. Treat it as a guardrail against accidental damage or secret
@@ -265,7 +334,9 @@ the `bun-cli` stack, so `./.agent-equip/precommit` runs the same checks locally.
 
 1. Create `templates/<name>/` with the files that differ from `common` (identical relative
    paths override the common layer). Rules in `templates/<name>/rules/*.md` are assembled into
-   the project's `AGENTS.md`; structured configs (`*.json`, MSBuild `*.csproj`/`*.props`/`*.targets`,
+   the project's `AGENTS.md`; skills in `templates/<name>/skills/<skill>/skill.md` are emitted as
+   agnostic bodies plus per-agent copies (a stack skill overrides a common one of the same name);
+   structured configs (`*.json`, MSBuild `*.csproj`/`*.props`/`*.targets`,
    `*.toml`) are merged; other files are copied.
 2. Optionally add `templates/<name>/stack.json` (`label`, `description`) for the picker, and
    `templates/<name>/packages.json` to curate installable packages.
