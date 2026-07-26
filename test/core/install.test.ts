@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import { install, strategyFor } from "../../src/install.ts";
@@ -67,6 +73,57 @@ test("ships the new test-driven-development skill", () => {
 			join(ctx.target, ".claude/skills/test-driven-development/SKILL.md"),
 		),
 	).toBe(true);
+});
+
+test("ships the tdd-feedback skill (neutral body + Claude copy)", () => {
+	install({ target: ctx.target, stack: "laravel", commitHelper: false });
+	expect(
+		existsSync(join(ctx.target, ".agent-equip/skills/tdd-feedback.md")),
+	).toBe(true);
+	expect(
+		existsSync(join(ctx.target, ".claude/skills/tdd-feedback/SKILL.md")),
+	).toBe(true);
+});
+
+test("ships the Claude TDD subagents (RED/GREEN/REFACTOR) for every stack", () => {
+	install({ target: ctx.target, stack: "bun-cli", commitHelper: false });
+	for (const agent of [
+		"tdd-test-writer",
+		"tdd-implementer",
+		"tdd-refactorer",
+	]) {
+		expect(existsSync(join(ctx.target, `.claude/agents/${agent}.md`))).toBe(
+			true,
+		);
+	}
+});
+
+test("ships the feedback-router UserPromptSubmit hook (executable) + wires settings.json", () => {
+	install({ target: ctx.target, stack: "bun-cli", commitHelper: false });
+	const hook = join(ctx.target, ".claude/hooks/feedback-router-reminder.sh");
+	expect(existsSync(hook)).toBe(true);
+	// Seeded executable — the commit helper invokes it via bash, but Claude runs it directly.
+	expect((statSync(hook).mode & 0o111) !== 0).toBe(true);
+	const settings = JSON.parse(
+		readFileSync(join(ctx.target, ".claude/settings.json"), "utf8"),
+	);
+	expect(settings.hooks.UserPromptSubmit[0].hooks[0].command).toContain(
+		"feedback-router-reminder.sh",
+	);
+});
+
+test("ships the optional-hook reference doc", () => {
+	install({ target: ctx.target, stack: "bun-cli", commitHelper: false });
+	expect(existsSync(join(ctx.target, ".claude/tdd-hook-OPTIONAL.md"))).toBe(
+		true,
+	);
+});
+
+test("AGENTS.md carries the generic TDD rule + the tdd-feedback skills-index line", () => {
+	install({ target: ctx.target, stack: "bun-cli", commitHelper: false });
+	const agents = readFileSync(join(ctx.target, "AGENTS.md"), "utf8");
+	expect(agents).toContain("# Test-driven development");
+	expect(agents).toContain("`.agent-equip/skills/tdd-feedback.md`");
 });
 
 test("ships the subagent-dispatch skill", () => {
@@ -260,7 +317,7 @@ test("dry run reports real outcomes but writes nothing", () => {
 });
 
 test("all stacks are available", () => {
-	expect(listStacks()).toEqual(["bun-cli", "dotnet", "laravel"]);
+	expect(listStacks()).toEqual(["bun-cli", "dotnet", "laravel", "react"]);
 });
 
 test("merge strategy is chosen by file type, so new stacks' configs merge (not copied)", () => {
