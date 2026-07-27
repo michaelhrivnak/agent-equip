@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#
+# Pre-commit checks for a React/TypeScript project. The `commit` helper runs this before
+# committing and stages the results. Exit non-zero to abort. Adjust to your package.json scripts.
+set -euo pipefail
+
+if [ -f package.json ]; then
+    # Write-mode format first so fixes get staged; --if-present no-ops when the script is absent.
+    echo "▶ format";    npm run --if-present format
+    echo "▶ lint";      npm run --if-present lint
+    echo "▶ typecheck"; npm run --if-present typecheck
+    echo "▶ test";      npx vitest run
+fi

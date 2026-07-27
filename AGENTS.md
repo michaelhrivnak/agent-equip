@@ -64,6 +64,22 @@ Personal or global agent instructions take precedence over the project conventio
 - Never work or commit directly on `main`/`master` — branch first.
 - Never delete branches, `git reset`, `git stash`, force-push, or rewrite history.
 
+# Test-driven development
+
+- **New behavior is test-first** via the `test-driven-development` skill: red → green → refactor,
+  one behavior **slice** (~2–6 tests) per cycle. Where the harness supports isolated
+  subagents/workers, run each phase in its own so the test can't be retrofitted; otherwise hold
+  the discipline in one context (test to red before any production code).
+- **Every test is Arrange–Act–Assert** — three blocks, exactly one Act per test. Assert
+  user/caller-observable behavior through public interfaces so tests survive refactoring.
+- **Gates are mandatory** — never advance past red/green/refactor until the exit condition is
+  shown as **real command output**, not a claim.
+- **Feedback on shipped work** (review comments, bug reports, "remove/rename/change X") routes
+  through the `tdd-feedback` skill, which classifies each item (bug / behavior change / cleanup /
+  non-code) into the right phase — bugs get a failing reproducer first.
+- For changing **existing** behavior, use `codifying-existing-behavior` instead — it pins current
+  behavior before the change.
+
 # Testing
 
 - This project uses `bun test`. Every change should be covered by a new or updated test; run
@@ -112,6 +128,7 @@ On-demand skill instructions. When a task matches a skill's description, read th
 
 - **codifying-existing-behavior** — Use when modifying existing business logic — refactoring, fixing bugs, or changing the behavior of an existing function, method, service, module, class, handler, job, or endpoint. Mandates writing a test that codifies current behavior (or reproduces the bug) BEFORE touching production code. For bugs, the test starts red. For non-bug changes, the test starts green and stays green after the change. Skip for UI/visual tweaks, copy/comment/formatting changes, pure additions of new functions or classes, dependency bumps, and code with no reasonable test seam. Read `.agent-equip/skills/codifying-existing-behavior.md` before acting.
 - **subagent-dispatch** — Use when handing off multi-finding fix work to a subagent or working agent — PR review remediation, batched test failures, multi-cluster bug fixes, or any prompt that dispatches several related fixes in one task. Covers structuring the dispatch prompt with a source-of-truth pointer, universal constraints, one-cluster-at-a-time execution with per-cluster verify gates, and a standardized report format. Skip for single-issue handoffs — a plain one-paragraph task description is enough there. Read `.agent-equip/skills/subagent-dispatch.md` before acting.
+- **tdd-feedback** — Use when addressing feedback or change requests on already-completed work — code-review comments, bug reports, or "remove / rename / change X after it shipped". Classifies each item — bug / behavior change / pure cleanup / non-code — and routes it into the correct test-driven phase (a failing reproducer for bugs, a new red slice for behavior changes, a green-suite refactor for cleanup, or a direct edit). Skip for building brand-new behavior — use test-driven-development instead — and for changes the user has explicitly said are not TDD work. Read `.agent-equip/skills/tdd-feedback.md` before acting.
 - **test-driven-development** — Use when building NEW behavior — implementing a new function, method, endpoint, component, command, or feature where a test can express the intended behavior up front. Drives a red → green → refactor loop — write a failing test for the next slice of behavior, make it pass with the minimal code, then refactor with the test green. For changing or fixing EXISTING behavior, use the codifying-existing-behavior skill instead. Skip for throwaway spikes, pure config/generated code, UI/visual-only tweaks, and glue with no reasonable test seam. Read `.agent-equip/skills/test-driven-development.md` before acting.
 - **tune-conductor** — Use when setting up or editing a project's Conductor files installed by agent-equip — `.conductor/setup.sh` (runs when a new Conductor workspace/worktree is created) and `.conductor/settings.toml` (setup command, run scripts, run mode). Trigger when configuring Conductor for the project, editing `.conductor/setup.sh` or `.conductor/settings.toml`, wiring dev/test/worker run scripts, deciding concurrent vs nonconcurrent, handling ports/DB for parallel workspaces, or right after onboarding a project with agent-equip. For deep Conductor reference see https://conductor.build/docs. Read `.agent-equip/skills/tune-conductor.md` before acting.
 - **tune-precommit** — Use when setting up or editing a project's `.agent-equip/precommit` hook — the pre-commit checks the agent-equip `commit` helper runs before every commit. Trigger when creating or modifying `.agent-equip/precommit`, configuring pre-commit lint/format/test checks, deciding whether tests should run on commit, or right after onboarding a project with agent-equip. Covers choosing the project's real lint/format/typecheck/test commands and keeping the gate fast (e.g. skipping or subsetting slow test suites, using parallel tests). Read `.agent-equip/skills/tune-precommit.md` before acting.

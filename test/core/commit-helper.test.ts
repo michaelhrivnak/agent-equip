@@ -38,7 +38,10 @@ test("preserves the rc's existing lines verbatim, newlines intact, above the app
 
 test("refreshes a stale source line instead of duplicating it (dedup)", () => {
 	process.env.SHELL = "/bin/zsh";
-	writeFileSync(zshrc(), `alias g=git\nsource "/old/path/commit.sh"  ${MARKER}\n`);
+	writeFileSync(
+		zshrc(),
+		`alias g=git\nsource "/old/path/commit.sh"  ${MARKER}\n`,
+	);
 	installCommitHelper();
 	const rc = readFileSync(zshrc(), "utf8");
 	expect(rc.match(new RegExp(MARKER, "g"))?.length).toBe(1); // exactly one marker
